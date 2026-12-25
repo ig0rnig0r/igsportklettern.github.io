@@ -1,4 +1,4 @@
-const CACHE = 'igs-vault-6834b1e6';
+const CACHE = 'igs-vault-5664d127';
 const ASSETS = ['./', './index.html', './vault.enc', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
