@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+<meta name="theme-color" content="#090d13" />
+<meta name="mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<title>IG Sportklettern · Internal</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: radial-gradient(circle at 50% 25%, #111b29 0%, #070a0f 75%);
+    color: #e6edf3; font-family: system-ui, -apple-system, Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card {
+    width: min(370px, 92vw);
+    background: rgba(13, 19, 28, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 16px; padding: 24px 22px;
+    box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
+  }
+  .hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .ico {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: rgba(0, 212, 170, 0.14); border: 1px solid rgba(0, 212, 170, 0.45);
+    display: flex; align-items: center; justify-content: center; font-size: 18px;
+  }
+  h1 { margin: 0; font-size: 17px; letter-spacing: 0.2px; }
+  .sub { font-size: 12px; color: #8da0b6; margin: 0 0 18px 0; line-height: 1.45; }
+  .pw-wrap { position: relative; margin-bottom: 12px; }
+  input[type=password], input[type=text] {
+    width: 100%; background: #0b1018; color: #f1f5f9;
+    border: 1px solid #2b384c; border-radius: 10px;
+    padding: 12px 42px 12px 13px; font-size: 15px; outline: none;
+  }
+  input:focus { border-color: #00d4aa; }
+  .eye {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    background: transparent; border: none; color: #8ea1b7; font-size: 16px;
+    cursor: pointer; padding: 6px;
+  }
+  .chk {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    color: #b8c7d8; margin: 0 0 16px 0; cursor: pointer; user-select: none;
+  }
+  .chk input { width: 16px; height: 16px; accent-color: #00d4aa; }
+  .btn {
+    width: 100%; background: linear-gradient(135deg, #00d4aa, #0ca678);
+    color: #041a15; border: none; border-radius: 10px;
+    padding: 12px; font-size: 14.5px; font-weight: 700; cursor: pointer;
+  }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  .status {
+    margin-top: 13px; font-size: 12px; color: #8fa2b8; min-height: 18px;
+    text-align: center; line-height: 1.4;
+  }
+  .status.err { color: #ff6b81; }
+  .status.ok { color: #6ef7dc; }
+  .bar-bg {
+    margin-top: 8px; height: 5px; border-radius: 99px;
+    background: rgba(255,255,255,0.08); overflow: hidden; display: none;
+  }
+  .bar-fg { height: 100%; width: 0%; background: #00d4aa; transition: width 0.15s; }
+  .foot {
+    margin-top: 16px; padding-top: 11px; border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 10.5px; color: #6e8094; display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="hdr">
+    <div class="ico">&#128274;</div>
+    <div>
+      <h1>IG Sportklettern · Internal</h1>
+    </div>
+  </div>
+  <p class="sub">Client-side AES-256-GCM encrypted area. Enter the club passphrase to decrypt locally in your browser.</p>
+
+  <form id="frm" autocomplete="off">
+    <input type="text" name="username" value="ig-internal" autocomplete="username" style="display:none" aria-hidden="true" />
+    <div class="pw-wrap">
+      <input id="pw" type="password" placeholder="Passphrase" autocomplete="current-password" autofocus required />
+      <button type="button" class="eye" id="btnEye" title="Show/hide">&#128065;</button>
+    </div>
+    <label class="chk"><input id="rem" type="checkbox" /> Remember unlocked key on this device</label>
+    <button class="btn" id="btnGo" type="submit">Unlock</button>
+  </form>
+
+  <div class="bar-bg" id="barBg"><div class="bar-fg" id="barFg"></div></div>
+  <div class="status" id="st">Ready</div>
+  <div class="foot"><span>AES-256-GCM · Local Decrypt</span><span id="ver">v.3324e156</span></div>
+</div>
+
+<script>
+(function () {
+  const LS_KEY = 'igs_vault_k';
+  const pwEl = document.getElementById('pw');
+  const remEl = document.getElementById('rem');
+  const btnGo = document.getElementById('btnGo');
+  const stEl = document.getElementById('st');
+  const barBg = document.getElementById('barBg');
+  const barFg = document.getElementById('barFg');
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // Handle explicit ?lock=1 reset
+  const params = new URLSearchParams(location.search);
+  if (params.has('lock')) {
+    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    stEl.textContent = 'Locked — saved key cleared from this device.';
+  }
+
+  document.getElementById('btnEye').onclick = () => {
+    pwEl.type = pwEl.type === 'password' ? 'text' : 'password';
+    pwEl.focus();
+  };
+
+  function setStatus(msg, cls, pct) {
+    stEl.textContent = msg;
+    stEl.className = 'status' + (cls ? ' ' + cls : '');
+    if (pct != null) {
+      barBg.style.display = 'block';
+      barFg.style.width = pct + '%';
+    } else {
+      barBg.style.display = 'none';
+    }
+  }
+
+  function b64FromBuf(buf) {
+    const u8 = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function bufFromB64(b64) {
+    const s = atob(b64);
+    const u8 = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+    return u8;
+  }
+
+  async function fetchVault() {
+    const resp = await fetch('./vault.enc', { cache: 'no-cache' }).catch(() => fetch('./vault.enc'));
+    if (!resp || !resp.ok) throw new Error('Could not load encrypted vault (' + (resp ? resp.status : 'offline') + ').');
+    const total = parseInt(resp.headers.get('content-length') || '0', 10);
+    if (!resp.body || !total) {
+      const ab = await resp.arrayBuffer();
+      setStatus('Vault loaded (' + (ab.byteLength / 1e6).toFixed(1) + ' MB)', '', 55);
+      return new Uint8Array(ab);
+    }
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let got = 0, lastPct = -1;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.byteLength;
+      const pct = Math.min(55, Math.round((got / total) * 55));
+      if (pct !== lastPct) {
+        lastPct = pct;
+        setStatus('Loading vault... ' + (got / 1e6).toFixed(1) + ' / ' + (total / 1e6).toFixed(1) + ' MB', '', pct);
+      }
+    }
+    const out = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+    return out;
+  }
+
+  function parseVault(u8) {
+    if (u8.length < 52 || u8[0] !== 73 || u8[1] !== 71 || u8[2] !== 86 || u8[3] !== 49) {
+      throw new Error('Invalid vault format.');
+    }
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const iters = dv.getUint32(4, false);
+    const salt = u8.slice(8, 24);
+    const iv = u8.slice(24, 36);
+    const ct = u8.slice(36);
+    return { iters, salt, iv, ct };
+  }
+
+  async function deriveAesKey(passphrase, salt, iters) {
+    const baseKey = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations: iters, hash: 'SHA-256' }, baseKey, 256
+    );
+    return {
+      raw: bits,
+      key: await crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['decrypt']),
+    };
+  }
+
+  async function gunzipToString(u8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Browser lacks DecompressionStream (use modern Chrome/Safari/Firefox).');
+    }
+    const ds = new DecompressionStream('gzip');
+    const stream = new Blob([u8]).stream().pipeThrough(ds);
+    const ab = await new Response(stream).arrayBuffer();
+    return new TextDecoder('utf-8').decode(ab);
+  }
+
+  async function decryptVault(vault, aesKey) {
+    setStatus('Decrypting locally...', '', 78);
+    try {
+      return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: vault.iv }, aesKey, vault.ct);
+    } catch (e) {
+      throw new Error('WRONG_KEY');
+    }
+  }
+
+  async function runUnlock(passphrase, savedRawB64) {
+    if (!crypto || !crypto.subtle) {
+      setStatus('WebCrypto requires HTTPS or localhost.', 'err', null);
+      return;
+    }
+    btnGo.disabled = true;
+    try {
+      setStatus('Loading vault...', '', 10);
+      const u8 = await fetchVault();
+      const vault = parseVault(u8);
+
+      let aesKey, rawBits = null;
+      if (savedRawB64) {
+        const saved = JSON.parse(savedRawB64);
+        if (saved.s !== b64FromBuf(vault.salt)) {
+          try { localStorage.removeItem(LS_KEY); } catch (e) {}
+          btnGo.disabled = false;
+          setStatus('Vault updated — please enter passphrase again.', '', null);
+          return;
+        }
+        aesKey = await crypto.subtle.importKey('raw', bufFromB64(saved.k), { name: 'AES-GCM' }, false, ['decrypt']);
+      } else {
+        setStatus('Deriving key (PBKDF2)...', '', 64);
+        await new Promise(r => setTimeout(r, 20));
+        const d = await deriveAesKey(passphrase, vault.salt, vault.iters);
+        aesKey = d.key;
+        rawBits = d.raw;
+      }
+
+      let plainBuf;
+      try {
+        plainBuf = await decryptVault(vault, aesKey);
+      } catch (err) {
+        if (err.message === 'WRONG_KEY') {
+          if (savedRawB64) {
+            try { localStorage.removeItem(LS_KEY); } catch (e) {}
+            setStatus('Saved key no longer matches — enter passphrase.', 'err', null);
+          } else {
+            setStatus('Incorrect passphrase.', 'err', null);
+          }
+          btnGo.disabled = false;
+          pwEl.focus();
+          pwEl.select();
+          return;
+        }
+        throw err;
+      }
+
+      // Persist raw derived key AFTER GCM auth succeeded and BEFORE replacing the document
+      if (!savedRawB64 && remEl.checked && rawBits) {
+        try {
+          localStorage.setItem(LS_KEY, JSON.stringify({ s: b64FromBuf(vault.salt), k: b64FromBuf(rawBits) }));
+        } catch (e) {}
+      }
+
+      setStatus('Decompressing...', '', 92);
+      const html = await gunzipToString(new Uint8Array(plainBuf));
+      setStatus('Opening...', 'ok', 100);
+      document.open();
+      document.write(html);
+      document.close();
+    } catch (err) {
+      setStatus(err.message || String(err), 'err', null);
+      btnGo.disabled = false;
+    }
+  }
+
+  document.getElementById('frm').onsubmit = e => {
+    e.preventDefault();
+    const pw = pwEl.value;
+    if (!pw) return;
+    runUnlock(pw, null);
+  };
+
+  // Auto-unlock if user previously checked "Remember" on this device
+  if (!params.has('lock')) {
+    let saved = null;
+    try { saved = localStorage.getItem(LS_KEY); } catch (e) {}
+    if (saved) runUnlock(null, saved);
+  }
+})();
+</script>
+</body>
+</html>
